@@ -1,0 +1,14 @@
+PhantomPilot / 夜行视觉
+Copyright 2026 PhantomPilot contributors
+
+This project incorporates a modified subset of wr-web/OpenSkydive
+(https://github.com/wr-web/openskydive), Apache License 2.0.
+The upstream source and attribution remain in dive/vendor/.
+The original integration modifies upstream provider code for local Windows CLI
+discovery and account/catalog startup timeouts.
+
+Project-owned source is distributed under Apache License 2.0. Third-party
+components retain their original licenses. The game, characters, brand names,
+and related intellectual property are the property of their respective owners.
+No rights to the game or third-party trademarks are granted by this license.
+See dive/vendor/SOURCES.md for optional runtimes and model provenance.

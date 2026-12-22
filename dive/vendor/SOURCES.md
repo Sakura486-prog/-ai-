@@ -1,0 +1,8 @@
+# Components used by the local vision panel
+
+- [wr-web/OpenSkydive](https://github.com/wr-web/openskydive/tree/51c78263926071d129cff6830b8ebd96d8b6fdf0). Apache-2.0, license in LICENSE-OpenSkydive.txt. This is a subset of the Python source files needed to import the providers. It does not install the upstream desktop application. PhantomPilot 0.3.2 modifies providers/codex_server.py to accept a resolved executable path and allow longer account/catalog startup timeouts. Integration in ../brain.py uses the OpenAI-compatible provider for local inference and CodexAppServer for subscription-backed inference. Screen scope, numbered choices, validation and execution are implemented separately.
+- [llama.cpp b13559](https://github.com/ggml-org/llama.cpp/releases/tag/b13559). Windows x64 Vulkan runtime, MIT, see LICENSE-llama.cpp.txt. OpenMP license in ../model/runtime/LICENSE-LLVM-OpenMP. Release archive SHA-256 4d21c498e36e6ae685ad5a42deffb3b1824957e4fce7b522069fa341ee137031.
+- [Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct), Apache-2.0, same license text as LICENSE-OpenSkydive.txt. [Unsloth GGUF conversion](https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/tree/00c00da0690c4b14b5539b02c4ea5d7c9102b35e).
+  - Qwen3-VL-4B-Instruct-Q4_K_M.gguf SHA-256 d4dcd426bfba75752a312b266b80fec8136fbaca13c62d93b7ac41fa67f0492b
+  - mmproj-F16.gguf SHA-256 1b9f4e92f0fbda14d7d7b58baed86039b8a980fe503d9d6a9393f25c0028f1fc
+- The local replay uses cropped and masked screenshots from the user's previous test session. They remain separate from the upstream projects and their licenses.

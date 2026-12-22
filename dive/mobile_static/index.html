@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101927"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>夜行视觉 · 手机监看</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/monitor.css">
+<script defer src="/monitor.js"></script>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><span class="mark" aria-hidden="true">✦</span><div><strong>夜行视觉</strong><small>PHANTOM / REMOTE</small></div></div><span class="pill muted" id="connection"><i></i>连接中</span></header>
+<main>
+<section id="pair" class="panel pair" aria-labelledby="pair-title" hidden>
+<div class="eyebrow">PRIVATE SESSION</div><h1 id="pair-title">连接你的电脑</h1><p>输入电脑上显示的配对码，开始私有远程监看。</p>
+<form id="pair-form"><label for="code">配对码</label><input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128" required placeholder="请输入配对码"><button class="primary" id="pair-btn" type="submit">安全连接</button></form>
+<p id="pair-error" class="notice" role="status"></p><div class="fine">仅连接游戏助手；无需共享电脑桌面。</div>
+</section>
+<section id="dashboard" hidden>
+<div class="heading"><div><div class="eyebrow">LIVE SESSION</div><h1>游戏监看</h1></div><button class="outline" id="refresh" type="button">刷新</button></div>
+<section class="panel viewer" aria-label="游戏实时画面">
+<div class="bar"><span class="label"><span class="dot" id="frame-dot"></span>游戏画面</span><span id="fps" class="mono">等待更新</span></div>
+<div id="screen" class="screen"><img id="game" alt="当前游戏窗口" hidden><div id="placeholder" class="placeholder"><span aria-hidden="true">◈</span><p id="frame-text">等待游戏画面</p></div></div>
+<div class="bar bottom"><span id="page">—</span><span id="frame-time" class="mono">—</span></div>
+</section>
+<section class="panel task">
+<div class="bar"><h2>当前任务</h2><span class="pill muted" id="run-state"><i></i>待机</span></div>
+<div class="goal" id="goal">尚无任务</div>
+<div class="grid"><div><span>运行模型</span><strong id="model">—</strong></div><div><span>运行阶段</span><strong id="phase">—</strong></div></div>
+<div class="last"><span>最近步骤</span><p id="step">—</p></div>
+<button class="danger" id="stop" type="button" disabled>停止当前任务</button>
+</section>
+<section class="panel discussion">
+<div class="bar"><h2>与模型对话</h2><span class="fine" id="log-count">当前会话</span></div>
+<div id="dialogue" class="dialogue" role="log" aria-live="polite"><p class="empty">模型的回复将出现在这里。</p></div>
+<form id="send-form">
+<div class="chips"><button class="chip" type="button" data-instruction="汇报当前进度">汇报进度</button><button class="chip" type="button" data-instruction="如果卡住了，告诉我原因">询问卡点</button></div>
+<label for="instruction" class="sr-only">发送新指令给当前任务</label>
+<textarea id="instruction" rows="2" maxlength="260" placeholder="告诉模型接下来做什么…" disabled></textarea>
+<div class="compose"><span id="count" class="fine">0 / 260</span><button class="primary send" id="send" form="send-form" type="submit" disabled>发送指令 <span aria-hidden="true">↗</span></button></div>
+<p id="notice" class="notice" role="status"></p>
+</form>
+</section>
+<footer>游戏窗口专用监看 · 切到后台即暂停画面获取</footer>
+</section>
+</main>
+</div>
+</body>
+</html>
