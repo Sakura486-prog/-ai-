@@ -2,6 +2,7 @@
 import asyncio
 from collections import Counter
 import re
+import os
 import time
 
 from antigravity_acp import AgyError
@@ -71,6 +72,10 @@ class TurboLed(ModelLed):
         if hasattr(self.brain,"clickonly"):
             self.brain.clickonly=True
         self.flow_state=None
+        helium=getattr(self.brain,"helium",None)
+        if hasattr(helium,"pipeline"):
+            helium.pipeline=(os.getenv("PHANTOM_PIPELINE","1")!="0"
+                             and getattr(self.dev,"vision_history",None) is None)
         self.tech=0
         self.wait_counts=Counter()
         self.pending_points={}
@@ -147,9 +152,10 @@ class TurboLed(ModelLed):
         finally:
             self.timing.add("privacy_scan",time.perf_counter()-t)
 
-    def _obs(self,frame):
+    def _obs(self,frame,*,checked=False,hard=None):
         original=frame if isinstance(frame,Scene) else Scene(frame,UNKNOWN)
-        hard=self._privacy(frame)
+        if not checked:
+            hard=self._privacy(frame)
         current=Scene(original.im,BLOCKED if hard else UNKNOWN,risk_code=hard)
         current.turbo_direct=True
         if (observer:=getattr(self.dev,"preview_classified",None)) is not None:
@@ -163,6 +169,19 @@ class TurboLed(ModelLed):
     async def _observe(self):
         await self._next_ticket()
         self.verify()
+        waiting=getattr(self.dev,"awaiting_feedback",None)
+        if waiting is not None and waiting():
+            since=time.perf_counter()
+            while waiting():
+                self.verify()
+                self._checkpoint()
+                if not self.dev.ready():
+                    return None
+                elapsed=time.perf_counter()-since
+                if elapsed>.5:
+                    self._state("frame","等待点击后的新画面，暂不重复操作。")
+                await asyncio.sleep(.008 if elapsed<.15 else .08)
+            self.timing.add("feedback_wait",time.perf_counter()-since)
         t=time.perf_counter()
         try:
             frame=getattr(self.dev,"turbo_screen",self.dev.screen)()
@@ -176,11 +195,21 @@ class TurboLed(ModelLed):
             return None
         self._checkpoint()
         try:
-            current=self._obs(frame)
+            helium=getattr(self.brain,"helium",None)
+            if getattr(helium,"pipeline",False) and not isinstance(frame,Scene):
+                # One OCR at a time. Let ACP close/open progress while the CPU works.
+                hard=await asyncio.to_thread(self._privacy,frame)
+                current=self._obs(frame,checked=True,hard=hard)
+            else:
+                current=self._obs(frame)
         except (ValueError,RuntimeError,OSError):
             self.wait_counts["privacy-scan"]+=1
             self._state("frame","本机画面检查暂时不可用，等待后重试；未发送图片。")
             await self._sleep(.7)
+            return None
+        self.verify()
+        self._checkpoint()
+        if self.dev.kind=="PC" and not self.dev.ready():
             return None
         if current.page==BLOCKED:
             self.show(current,"")
@@ -223,6 +252,23 @@ class TurboLed(ModelLed):
     async def _model_turn(self,current):
         # One active request. Focus changes invalidate it but don't cause a second
         # concurrent paid request or allow an old F9 decision to be sent.
+        helium=getattr(self.brain,"helium",None)
+        if getattr(helium,"pipeline",False):
+            t=time.perf_counter()
+            waited=await helium.finish_preparation()
+            self.timing.add("acp_prepare_wait",time.perf_counter()-t)
+            self.verify()
+            self._checkpoint()
+            if waited and self.dev.kind=="PC":
+                sample=getattr(self.dev.cam,"sample",None)
+                observed=getattr(self.dev,"observed_stamp",None)
+                if sample is not None and observed is not None and sample[0]>observed:
+                    # Re-enter capture + privacy exactly once. Rotation is now complete.
+                    self.wait_counts["refresh-after-prepare"]+=1
+                    return None
+        stamp=getattr(self.dev,"observed_stamp",None)
+        if stamp is not None and self.dev.kind=="PC":
+            self.timing.add("frame_age_at_request",max(0,time.monotonic()-stamp))
         call=asyncio.create_task(self.brain.next_game_step(self.model_view(current),self._prompt()))
         lost=False
         try:
@@ -305,6 +351,7 @@ class TurboLed(ModelLed):
                         self.timing.add("provider_start",time.perf_counter()-t)
                         startup=False
                         self.tech=0
+                    step_started=time.perf_counter()
                     frame=await self._observe()
                     if frame is None:
                         continue
@@ -326,6 +373,10 @@ class TurboLed(ModelLed):
                         continue
                     raw,seconds,*_=result
                     self.timing.add("model_roundtrip",seconds)
+                    helium=getattr(self.brain,"helium",None)
+                    if hasattr(helium,"last_prepare_wait") and not getattr(helium,"pipeline",False):
+                        self.timing.add("acp_prepare_wait",helium.last_prepare_wait)
+                    self.timing.add("observe_to_decision",time.perf_counter()-step_started)
                     if isinstance(raw,dict) and str(raw.get("action","")).lower() in ("click","tap","点击","点按") and (
                         raw.get("intent") in (None,"","none") and not raw.get("purpose")
                     ):
@@ -389,6 +440,7 @@ class TurboLed(ModelLed):
                     target.add("Y","Turbo 普通游戏点击",pt)
                     stroke=target.controls["Y"]
                     try:
+                        tap_started=time.perf_counter()
                         self._arm_input()
                         if self.steering is not None and not hasattr(self.dev,"input_commit"):
                             with self.steering.commit(self._ticket):
@@ -409,6 +461,9 @@ class TurboLed(ModelLed):
                         continue
                     finally:
                         self._disarm_input()
+                    end=time.perf_counter()
+                    self.timing.add("input_preflight_and_click",end-tap_started)
+                    self.timing.add("observe_to_tap_done",end-step_started)
                     self.taps+=1
                     self.pointer_taps+=1
                     self.show(target,"Y")

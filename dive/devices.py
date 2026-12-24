@@ -70,6 +70,13 @@ class PC:
         self.input_commit = None
         self.vision_history = None
         self.observed_stamp = None
+        self.after_release = None
+
+    def awaiting_feedback(self):
+        if self.after_release is None or self.cam.stream_closed:
+            return False
+        sample=self.cam.sample
+        return sample is None or sample[0]<=self.after_release
 
     def screen(self):
         s = self.cam.read(identify_page=False)
@@ -82,6 +89,9 @@ class PC:
         # WGC can deliver no new callback on a stationary game. The last valid
         # game frame is still useful; current HWND/PID/client geometry is checked.
         s=self.cam.read(identify_page=False,max_age=None)
+        if self.after_release is not None and s[0]<=self.after_release:
+            raise FrameGap("等待点击后的第一张画面")
+        self.after_release=None
         self.rect=p.gui.GetClientRect(self.cam.h)
         self.origin=p.gui.ClientToScreen(self.cam.h,(0,0))
         self.observed_stamp=s[0]
@@ -200,7 +210,11 @@ class PC:
             finally:
                 p.win32api.mouse_event(4, 0, 0)
             # Unity may sample the pointer on the frame after button-up.
-            wait(stop,.08 if direct else .28)
+            if direct and getattr(self,"vision_history",None) is None and hasattr(self.cam,"sample"):
+                # The async loop yields to ACP until a new WGC callback arrives.
+                self.after_release=time.monotonic()
+            else:
+                wait(stop,.08 if direct else .28)
         except (RuntimeError,OSError) as exc:
             if direct and down_attempted:
                 raise InputUncertain("鼠标按下后结果待核对；不能重发") from exc

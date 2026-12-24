@@ -85,6 +85,9 @@ class Antigravity:
         self.chunks=[]
         self.size=0
         self.tool_blocked=False
+        self.pipeline=False
+        self._rotation=None
+        self.last_prepare_wait=0.0
 
     async def start(self):
         if self.proc is not None:
@@ -256,13 +259,45 @@ class Antigravity:
         except (OSError,ValueError):
             raise AgyError("connect") from None
 
+    async def _rotate(self):
+        # Only session management, never submit an image or request a prediction.
+        await self._close_current()
+        try:
+            await self._open()
+        except BaseException:
+            self.sid=None  # a partially configured session cannot be used
+            raise
+
+    async def _join_rotation(self, shutdown=False):
+        task=self._rotation
+        if task is None:
+            return
+        self._rotation=None
+        if shutdown:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+        else:
+            await task
+
+    async def finish_preparation(self):
+        pending=self._rotation is not None and not self._rotation.done()
+        await self._join_rotation()
+        return pending
+
     async def ask(self, text, system, schema, image=None):
         # Separate fresh scoped context for every visual turn and for the final
         # text-only summary. No native session is reloaded or shared with another model.
         if self.proc is None:
             raise AgyError("connect")
+        started=time.perf_counter()
+        await self._join_rotation()
         if self.sid is None:
-            await self._open()
+            try:
+                await self._open()
+            except BaseException:
+                self.sid=None
+                raise
+        self.last_prepare_wait=time.perf_counter()-started
         if self.tool_blocked:
             raise AgyError("blocked-tool")
         blocks=[{"type":"text","text":system+"\nJSON schema:\n"+json.dumps(schema,ensure_ascii=False)+"\n上下文：\n"+text}]
@@ -283,15 +318,21 @@ class Antigravity:
         completed=False
         try:
             result=await self._rpc("session/prompt",{"sessionId":self.sid,"prompt":blocks},42)
-            completed=True
             if result.get("stopReason")!="end_turn" or not self.chunks:
                 raise AgyError("response")
+            completed=True
             return "".join(self.chunks)
         finally:
-            if completed:
+            if completed and self.pipeline and image is not None and not isinstance(image,FrameBundle):
+                self._rotation=asyncio.create_task(self._rotate())
+            else:
                 await self._end_session()
 
     async def _end_session(self):
+        await self._join_rotation(shutdown=True)
+        await self._close_current()
+
+    async def _close_current(self):
         try:
             if self.can_close and self.sid is not None and self.proc and self.proc.returncode is None:
                 await self._rpc("session/close",{"sessionId":self.sid},.8)
@@ -301,6 +342,7 @@ class Antigravity:
             self.sid=None
 
     async def close(self):
+        await self._join_rotation(shutdown=True)
         proc=self.proc
         if proc is not None:
             if self.sid is not None:
